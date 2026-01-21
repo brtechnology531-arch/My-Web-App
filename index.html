@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>BR Gallery | Pro Local Storage App</title>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-hover: #4f46e5;
+            --bg: #f8fafc;
+            --surface: #ffffff;
+            --text: #0f172a;
+            --text-light: #64748b;
+            --border: #e2e8f0;
+            --danger: #ef4444;
+            --shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+            --glass: rgba(255, 255, 255, 0.7);
+            --radius: 16px;
+            --anim: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        [data-theme="dark"] {
+            --bg: #0f172a;
+            --surface: #1e293b;
+            --text: #f1f5f9;
+            --text-light: #94a3b8;
+            --border: #334155;
+            --glass: rgba(30, 41, 59, 0.7);
+            --shadow: 0 4px 6px -1px rgb(0 0 0 / 0.3);
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; outline: none; }
+        body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); transition: background var(--anim), color var(--anim); overflow-x: hidden; }
+        
+        /* Layout */
+        .app-container { max-width: 1400px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
+        
+        /* Header */
+        header { 
+            position: sticky; top: 0; z-index: 50; 
+            background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--border); padding: 1rem;
+            display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+        }
+        .logo { font-weight: 800; font-size: 1.5rem; background: linear-gradient(45deg, var(--primary), #a855f7); -webkit-background-clip: text; color: transparent; letter-spacing: -1px; }
+        
+        .search-bar {
+            flex: 1; max-width: 500px; position: relative;
+        }
+        .search-bar input {
+            width: 100%; background: var(--surface); border: 1px solid var(--border);
+            padding: 0.6rem 1rem 0.6rem 2.5rem; border-radius: 99px; color: var(--text);
+            transition: var(--anim);
+        }
+        .search-bar input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2); }
+        .search-icon { position: absolute; left: 0.8rem; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; stroke: var(--text-light); }
+
+        .actions { display: flex; gap: 0.5rem; }
+        .btn {
+            background: var(--surface); border: 1px solid var(--border); color: var(--text);
+            padding: 0.5rem; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center;
+            transition: var(--anim); width: 40px; height: 40px;
+        }
+        .btn:hover { background: var(--primary); color: white; border-color: var(--primary); transform: translateY(-2px); }
+        .btn-primary { background: var(--primary); color: white; border: none; border-radius: 99px; padding: 0 1.2rem; width: auto; font-weight: 600; font-size: 0.9rem; }
+        
+        /* Navigation / Filters */
+        .filters {
+            padding: 1rem; display: flex; gap: 0.5rem; overflow-x: auto; scrollbar-width: none;
+            background: var(--bg);
+        }
+        .filters::-webkit-scrollbar { display: none; }
+        .chip {
+            padding: 0.4rem 1rem; border-radius: 99px; background: var(--surface); border: 1px solid var(--border);
+            color: var(--text-light); font-size: 0.9rem; cursor: pointer; white-space: nowrap; transition: var(--anim); user-select: none;
+        }
+        .chip.active { background: var(--primary); color: white; border-color: var(--primary); }
+        .chip.pinned { border-color: #fbbf24; color: #fbbf24; background: transparent; }
+        .chip.pinned.active { background: #fbbf24; color: #000; }
+
+        /* Gallery Grid */
+        .gallery-grid {
+            padding: 1rem; display: grid; 
+            grid-template-columns: repeat(auto-fill, minmax(var(--col-size, 150px), 1fr)); 
+            gap: 1rem; flex: 1; align-content: start;
+        }
+        
+        .card {
+            position: relative; background: var(--surface); border-radius: var(--radius); overflow: hidden;
+            aspect-ratio: 1/1; cursor: pointer; box-shadow: var(--shadow); transition: var(--anim);
+            animation: fadeIn 0.4s ease backwards;
+        }
+        .card:hover { transform: translateY(-4px); box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); }
+        .card img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.5s; }
+        .card:hover img { transform: scale(1.05); }
+        
+        .card-overlay {
+            position: absolute; bottom: 0; left: 0; right: 0;
+            background: linear-gradient(to top, rgba(0,0,0,0.8), transparent);
+            padding: 1rem 0.8rem 0.8rem; color: white; opacity: 0; transition: var(--anim);
+            display: flex; justify-content: space-between; align-items: flex-end;
+        }
+        .card:hover .card-overlay, .card.mobile-active .card-overlay { opacity: 1; }
+        .card-title { font-size: 0.85rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 80%; }
+        .fav-icon { fill: transparent; stroke: white; transition: 0.2s; }
+        .is-fav .fav-icon { fill: #ef4444; stroke: #ef4444; }
+
+        /* Empty State */
+        .empty-state {
+            text-align: center; color: var(--text-light); padding: 4rem 1rem; grid-column: 1 / -1;
+        }
+        .empty-icon { width: 64px; height: 64px; opacity: 0.5; margin-bottom: 1rem; }
+
+        /* Modals */
+        .modal {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+            z-index: 100; display: flex; justify-content: center; align-items: center;
+            opacity: 0; pointer-events: none; transition: var(--anim);
+        }
+        .modal.open { opacity: 1; pointer-events: all; }
+        
+        .modal-content {
+            background: var(--surface); width: 90%; max-width: 500px;
+            border-radius: var(--radius); padding: 1.5rem;
+            transform: scale(0.95); transition: var(--anim); box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1);
+        }
+        .modal.open .modal-content { transform: scale(1); }
+        
+        .modal-header { display: flex; justify-content: space-between; margin-bottom: 1rem; font-weight: 700; font-size: 1.2rem; }
+        .close-modal { background: none; border: none; cursor: pointer; color: var(--text-light); padding: 0; }
+        
+        .form-group { margin-bottom: 1rem; }
+        .form-label { display: block; margin-bottom: 0.5rem; font-size: 0.9rem; color: var(--text-light); }
+        .form-input, .form-select {
+            width: 100%; padding: 0.6rem; border: 1px solid var(--border);
+            background: var(--bg); color: var(--text); border-radius: 8px;
+        }
+        
+        /* Lightbox (Full Screen Viewer) */
+        #lightbox { background: rgba(0,0,0,0.95); flex-direction: column; }
+        #lightbox img { 
+            max-width: 100%; max-height: 80vh; object-fit: contain; 
+            border-radius: 8px; box-shadow: 0 0 50px rgba(0,0,0,0.5); 
+        }
+        .lightbox-controls {
+            position: absolute; top: 50%; width: 100%; display: flex; justify-content: space-between; padding: 1rem; pointer-events: none;
+        }
+        .control-btn { pointer-events: all; background: rgba(255,255,255,0.2); border: none; color: white; padding: 1rem; border-radius: 50%; cursor: pointer; backdrop-filter: blur(5px); transition: 0.2s; }
+        .control-btn:hover { background: rgba(255,255,255,0.4); }
+        .lightbox-header { width: 100%; padding: 1rem; display: flex; justify-content: space-between; color: white; position: absolute; top: 0; }
+        .lightbox-footer { position: absolute; bottom: 20px; display: flex; gap: 1rem; }
+
+        /* Loading Spinner */
+        .spinner { border: 3px solid rgba(255,255,255,0.3); border-top: 3px solid var(--primary); border-radius: 50%; width: 24px; height: 24px; animation: spin 1s linear infinite; display: none; }
+        
+        /* Toast */
+        .toast {
+            position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(100px);
+            background: #333; color: white; padding: 0.8rem 1.5rem; border-radius: 99px;
+            font-size: 0.9rem; z-index: 200; transition: var(--anim); box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1);
+        }
+        .toast.show { transform: translateX(-50%) translateY(0); }
+
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
+
+        /* Icons */
+        svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        <header>
+            <div class="logo">BR</div>
+            <div class="search-bar">
+                <svg class="search-icon"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                <input type="text" id="searchInput" placeholder="Search images...">
+            </div>
+            <div class="actions">
+                <button class="btn" id="themeToggle" title="Toggle Theme"><svg><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg></button>
+                <button class="btn" onclick="openModal('settingsModal')" title="Settings"><svg><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></button>
+                <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">
+                    <svg style="width:16px;height:16px;margin-right:5px;stroke:white;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg> Upload
+                </button>
+                <input type="file" id="fileInput" accept="image/*" style="display: none" multiple>
+            </div>
+        </header>
+
+        <nav class="filters" id="categoryList">
+            <!-- Generated via JS -->
+        </nav>
+
+        <main class="gallery-grid" id="gallery">
+            <!-- Images injected here -->
+        </main>
+    </div>
+
+    <!-- Modals -->
+
+    <!-- Create Album Modal -->
+    <div id="albumModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <span>New Album</span>
+                <button class="close-modal" onclick="closeModal('albumModal')">&times;</button>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Album Name</label>
+                <input type="text" id="newAlbumName" class="form-input" placeholder="e.g., Vacation 2024">
+            </div>
+            <button class="btn btn-primary" style="width:100%" onclick="createAlbum()">Create Album</button>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <span>Settings</span>
+                <button class="close-modal" onclick="closeModal('settingsModal')">&times;</button>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Grid Size</label>
+                <select id="gridSizeSelect" class="form-select" onchange="updateGridSize()">
+                    <option value="100px">Small</option>
+                    <option value="150px" selected>Medium</option>
+                    <option value="250px">Large</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Sort Order</label>
+                <select id="sortOrderSelect" class="form-select" onchange="updateSort()">
+                    <option value="newest">Newest First</option>
+                    <option value="oldest">Oldest First</option>
+                    <option value="az">A-Z</option>
+                    <option value="za">Z-A</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Storage Usage</label>
+                <div id="storageUsage" style="font-size: 0.9rem; color: var(--text-light);">Calculating...</div>
+            </div>
+            <button class="btn" style="width:100%; color: var(--danger); border-color: var(--border);" onclick="nukeStorage()">Clear All Data</button>
+        </div>
+    </div>
+
+    <!-- Lightbox Viewer -->
+    <div id="lightbox" class="modal">
+        <div class="lightbox-header">
+            <button class="btn" onclick="closeModal('lightbox')" style="background:transparent; border:none; color:white;">&times; Close</button>
+            <div id="lightboxTitle" style="align-self:center; font-weight:600;"></div>
+            <div style="width:40px"></div>
+        </div>
+        <div class="spinner" id="loader"></div>
+        <img id="lightboxImg" src="" alt="Full View">
+        <div class="lightbox-controls">
+            <button class="control-btn" onclick="changeImage(-1)"><svg><polyline points="15 18 9 12 15 6"></polyline></svg></button>
+            <button class="control-btn" onclick="changeImage(1)"><svg><polyline points="9 18 15 12 9 6"></polyline></svg></button>
+        </div>
+        <div class="lightbox-footer">
+            <button class="btn" id="lbFavBtn" onclick="toggleLightboxFav()"><svg class="fav-icon"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg></button>
+            <button class="btn" onclick="openMoveModal()"><svg><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg></button>
+            <button class="btn" style="color: #ef4444;" onclick="deleteCurrentImage()"><svg><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
+        </div>
+    </div>
+
+    <!-- Move to Album Modal (Dynamic) -->
+    <div id="moveModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <span>Move to Album</span>
+                <button class="close-modal" onclick="closeModal('moveModal')">&times;</button>
+            </div>
+            <div id="albumListContainer" style="display: flex; flex-direction: column; gap: 0.5rem;"></div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast">Action Successful</div>
+
+    <script>
+        // --- STATE MANAGEMENT ---
+        const STORAGE_KEY = 'lumina_gallery_db';
+        let db = {
+            images: [],
+            albums: [{ id: 'default', name: 'All Photos', pinned: true }, { id: 'fav', name: 'Favorites', pinned: true }],
+            settings: { theme: 'light', gridSize: '150px', sort: 'newest' }
+        };
+
+        let currentFilter = 'default'; // Album ID or 'default' or 'fav'
+        let currentImageIndex = -1;
+        let filteredImages = []; // Cache for slider
+
+        // --- INITIALIZATION ---
+        document.addEventListener('DOMContentLoaded', () => {
+            loadData();
+            applySettings();
+            renderCategories();
+            renderGallery();
+            setupListeners();
+            calculateStorage();
+        });
+
+        // --- DATA PERSISTENCE ---
+        function loadData() {
+            const data = localStorage.getItem(STORAGE_KEY);
+            if (data) {
+                const parsed = JSON.parse(data);
+                // Merge defaults in case of schema update
+                db = { ...db, ...parsed, albums: parsed.albums || db.albums };
+            }
+        }
+
+        function saveData() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+                calculateStorage();
+            } catch (e) {
+                showToast('Storage Full! Delete some images.');
+            }
+        }
+
+        // --- IMAGE PROCESSING (COMPRESSION) ---
+        async function processImage(file) {
+            return new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.readAsDataURL(file);
+                reader.onload = (event) => {
+                    const img = new Image();
+                    img.src = event.target.result;
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        const ctx = canvas.getContext('2d');
+                        
+                        // Resize logic: Max 1024px width/height to save space
+                        const maxDim = 1024;
+                        let width = img.width;
+                        let height = img.height;
+
+                        if (width > height) {
+                            if (width > maxDim) { height *= maxDim / width; width = maxDim; }
+                        } else {
+                            if (height > maxDim) { width *= maxDim / height; height = maxDim; }
+                        }
+
+                        canvas.width = width;
+                        canvas.height = height;
+                        ctx.drawImage(img, 0, 0, width, height);
+
+                        // Compress to JPEG 0.6 quality
+                        resolve({
+                            id: Date.now() + Math.random().toString(36).substr(2, 9),
+                            src: canvas.toDataURL('image/jpeg', 0.6),
+                            title: file.name.split('.')[0],
+                            albumId: currentFilter === 'fav' ? 'default' : (currentFilter === 'default' ? 'default' : currentFilter),
+                            date: Date.now(),
+                            isFav: currentFilter === 'fav'
+                        });
+                    };
+                };
+            });
+        }
+
+        // --- CORE FUNCTIONS ---
+        async function handleUpload(files) {
+            document.body.style.cursor = 'wait';
+            let addedCount = 0;
+            for (let file of files) {
+                try {
+                    const imgObj = await processImage(file);
+                    db.images.push(imgObj);
+                    addedCount++;
+                } catch (e) {
+                    console.error("Upload error", e);
+                }
+            }
+            saveData();
+            renderGallery();
+            document.body.style.cursor = 'default';
+            showToast(`${addedCount} Image(s) Uploaded`);
+        }
+
+        function createAlbum() {
+            const name = document.getElementById('newAlbumName').value.trim();
+            if (!name) return;
+            
+            const newAlbum = {
+                id: 'album_' + Date.now(),
+                name: name,
+                pinned: false
+            };
+            db.albums.push(newAlbum);
+            saveData();
+            renderCategories();
+            closeModal('albumModal');
+            document.getElementById('newAlbumName').value = '';
+            showToast('Album Created');
+        }
+
+        function deleteAlbum(id) {
+            if (!confirm('Delete this album? Images will be moved to "All Photos".')) return;
+            
+            // Move images to default
+            db.images.forEach(img => {
+                if (img.albumId === id) img.albumId = 'default';
+            });
+            
+            db.albums = db.albums.filter(a => a.id !== id);
+            currentFilter = 'default';
+            saveData();
+            renderCategories();
+            renderGallery();
+        }
+
+        function toggleFav(id, e) {
+            if(e) e.stopPropagation();
+            const img = db.images.find(i => i.id === id);
+            if (img) {
+                img.isFav = !img.isFav;
+                saveData();
+                renderGallery(); // Re-render to update UI
+                
+                // If lightbox is open, update the button
+                const lightbox = document.getElementById('lightbox');
+                if (lightbox.classList.contains('open')) {
+                    const btn = document.getElementById('lbFavBtn');
+                    btn.style.color = img.isFav ? '#ef4444' : 'white';
+                    btn.querySelector('svg').style.fill = img.isFav ? '#ef4444' : 'transparent';
+                }
+            }
+        }
+
+        function deleteCurrentImage() {
+            if(!confirm('Delete this image permanently?')) return;
+            const currentImg = filteredImages[currentImageIndex];
+            db.images = db.images.filter(i => i.id !== currentImg.id);
+            saveData();
+            closeModal('lightbox');
+            renderGallery();
+            showToast('Image Deleted');
+        }
+
+        // --- RENDERING ---
+        function renderCategories() {
+            const nav = document.getElementById('categoryList');
+            nav.innerHTML = '';
+
+            // Sort: Pinned first, then alphabetical
+            const sortedAlbums = [...db.albums].sort((a, b) => {
+                if (a.pinned && !b.pinned) return -1;
+                if (!a.pinned && b.pinned) return 1;
+                if (a.id === 'default' || a.id === 'fav') return -1; 
+                return 0;
+            });
+
+            sortedAlbums.forEach(album => {
+                const chip = document.createElement('div');
+                chip.className = `chip ${currentFilter === album.id ? 'active' : ''} ${album.pinned ? 'pinned' : ''}`;
+                chip.textContent = album.name;
+                
+                // Right click to pin/unpin/delete (except default/fav)
+                if (album.id !== 'default' && album.id !== 'fav') {
+                    chip.oncontextmenu = (e) => {
+                        e.preventDefault();
+                        if(confirm(`Delete album "${album.name}"?`)) deleteAlbum(album.id);
+                    };
+                    // Double click to toggle pin
+                    chip.ondblclick = () => {
+                       album.pinned = !album.pinned;
+                       saveData();
+                       renderCategories();
+                    };
+                }
+
+                chip.onclick = () => {
+                    currentFilter = album.id;
+                    renderCategories();
+                    renderGallery();
+                };
+                nav.appendChild(chip);
+            });
+            
+            // Add "New Album" Button
+            const addBtn = document.createElement('div');
+            addBtn.className = 'chip';
+            addBtn.innerHTML = '+';
+            addBtn.onclick = () => openModal('albumModal');
+            nav.appendChild(addBtn);
+        }
+
+        function renderGallery() {
+            const grid = document.getElementById('gallery');
+            const searchVal = document.getElementById('searchInput').value.toLowerCase();
+            
+            grid.innerHTML = '';
+
+            // Filter
+            filteredImages = db.images.filter(img => {
+                const matchesSearch = img.title.toLowerCase().includes(searchVal);
+                if (!matchesSearch) return false;
+
+                if (currentFilter === 'default') return true;
+                if (currentFilter === 'fav') return img.isFav;
+                return img.albumId === currentFilter;
+            });
+
+            // Sort
+            const sort = db.settings.sort;
+            filteredImages.sort((a, b) => {
+                if (sort === 'newest') return b.date - a.date;
+                if (sort === 'oldest') return a.date - b.date;
+                if (sort === 'az') return a.title.localeCompare(b.title);
+                if (sort === 'za') return b.title.localeCompare(a.title);
+            });
+
+            if (filteredImages.length === 0) {
+                grid.innerHTML = `
+                    <div class="empty-state">
+                        <svg class="empty-icon"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+                        <h3>No images found</h3>
+                        <p>Upload photos or change filters.</p>
+                    </div>`;
+                return;
+            }
+
+            filteredImages.forEach((img, index) => {
+                const card = document.createElement('div');
+                card.className = `card ${img.isFav ? 'is-fav' : ''}`;
+                card.onclick = () => openLightbox(index);
+                
+                card.innerHTML = `
+                    <img src="${img.src}" loading="lazy" alt="${img.title}">
+                    <div class="card-overlay">
+                        <div class="card-title">${img.title}</div>
+                        <div onclick="toggleFav('${img.id}', event)">
+                            <svg class="fav-icon" width="20" height="20"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
+                        </div>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        // --- LIGHTBOX LOGIC ---
+        function openLightbox(index) {
+            currentImageIndex = index;
+            const lightbox = document.getElementById('lightbox');
+            updateLightboxContent();
+            lightbox.classList.add('open');
+        }
+
+        function updateLightboxContent() {
+            const img = filteredImages[currentImageIndex];
+            const imgEl = document.getElementById('lightboxImg');
+            const titleEl = document.getElementById('lightboxTitle');
+            const favBtn = document.getElementById('lbFavBtn');
+            
+            imgEl.style.opacity = '0.5';
+            document.getElementById('loader').style.display = 'block';
+            
+            imgEl.src = img.src;
+            titleEl.innerText = img.title;
+            
+            // Update Fav Icon state
+            favBtn.querySelector('svg').style.fill = img.isFav ? '#ef4444' : 'transparent';
+            favBtn.querySelector('svg').style.stroke = img.isFav ? '#ef4444' : 'white';
+
+            imgEl.onload = () => {
+                imgEl.style.opacity = '1';
+                document.getElementById('loader').style.display = 'none';
+            };
+        }
+
+        function changeImage(dir) {
+            const newIndex = currentImageIndex + dir;
+            if (newIndex >= 0 && newIndex < filteredImages.length) {
+                currentImageIndex = newIndex;
+                updateLightboxContent();
+            }
+        }
+
+        function toggleLightboxFav() {
+            const img = filteredImages[currentImageIndex];
+            toggleFav(img.id);
+            // updateLightboxContent is handled inside toggleFav logic partially, but we do it explicitly here to be instant
+            const favBtn = document.getElementById('lbFavBtn');
+            favBtn.querySelector('svg').style.fill = img.isFav ? '#ef4444' : 'transparent';
+            favBtn.querySelector('svg').style.stroke = img.isFav ? '#ef4444' : 'white';
+        }
+
+        // Swipe Logic for Mobile
+        let touchStartX = 0;
+        let touchEndX = 0;
+        const lightboxEl = document.getElementById('lightbox');
+
+        lightboxEl.addEventListener('touchstart', e => touchStartX = e.changedTouches[0].screenX);
+        lightboxEl.addEventListener('touchend', e => {
+            touchEndX = e.changedTouches[0].screenX;
+            if (touchStartX - touchEndX > 50) changeImage(1); // Swipe Left
+            if (touchEndX - touchStartX > 50) changeImage(-1); // Swipe Right
+        });
+
+        // --- ALBUM MOVING ---
+        function openMoveModal() {
+            const container = document.getElementById('albumListContainer');
+            container.innerHTML = '';
+            
+            db.albums.filter(a => a.id !== 'fav').forEach(album => {
+                const btn = document.createElement('button');
+                btn.className = 'btn';
+                btn.style.width = '100%';
+                btn.style.borderRadius = '8px';
+                btn.style.justifyContent = 'flex-start';
+                btn.innerText = album.name;
+                btn.onclick = () => {
+                    const currentImg = filteredImages[currentImageIndex];
+                    // Update in main DB
+                    const dbImg = db.images.find(i => i.id === currentImg.id);
+                    if(dbImg) dbImg.albumId = album.id;
+                    
+                    saveData();
+                    closeModal('moveModal');
+                    showToast(`Moved to ${album.name}`);
+                    renderGallery(); // Refresh grid
+                };
+                container.appendChild(btn);
+            });
+            
+            openModal('moveModal');
+        }
+
+        // --- SETTINGS & UTILS ---
+        function updateGridSize() {
+            const size = document.getElementById('gridSizeSelect').value;
+            db.settings.gridSize = size;
+            applySettings();
+            saveData();
+        }
+
+        function updateSort() {
+            db.settings.sort = document.getElementById('sortOrderSelect').value;
+            saveData();
+            renderGallery();
+        }
+
+        function applySettings() {
+            // Theme
+            document.body.setAttribute('data-theme', db.settings.theme);
+            // Grid
+            document.documentElement.style.setProperty('--col-size', db.settings.gridSize);
+            // Inputs
+            document.getElementById('gridSizeSelect').value = db.settings.gridSize;
+            document.getElementById('sortOrderSelect').value = db.settings.sort;
+        }
+
+        function toggleTheme() {
+            db.settings.theme = db.settings.theme === 'light' ? 'dark' : 'light';
+            applySettings();
+            saveData();
+        }
+
+        function openModal(id) {
+            document.getElementById(id).classList.add('open');
+            if(id === 'settingsModal') calculateStorage();
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.remove('open');
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.innerText = msg;
+            t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 3000);
+        }
+
+        function calculateStorage() {
+            const used = (JSON.stringify(db).length * 2) / 1024 / 1024; // in MB
+            document.getElementById('storageUsage').innerText = `Used: ${used.toFixed(2)} MB (Local Storage)`;
+        }
+
+        function nukeStorage() {
+            if(confirm('WARNING: This will delete ALL images and settings. Cannot be undone.')) {
+                localStorage.removeItem(STORAGE_KEY);
+                location.reload();
+            }
+        }
+
+        // --- EVENT LISTENERS ---
+        function setupListeners() {
+            document.getElementById('fileInput').addEventListener('change', (e) => handleUpload(e.target.files));
+            document.getElementById('searchInput').addEventListener('input', renderGallery);
+            document.getElementById('themeToggle').addEventListener('click', toggleTheme);
+            
+            // Keyboard Nav
+            document.addEventListener('keydown', (e) => {
+                if (!document.getElementById('lightbox').classList.contains('open')) return;
+                if (e.key === 'ArrowRight') changeImage(1);
+                if (e.key === 'ArrowLeft') changeImage(-1);
+                if (e.key === 'Escape') closeModal('lightbox');
+            });
+        }
+
+    </script>
+</body>
+</html>
